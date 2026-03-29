@@ -84,7 +84,7 @@ export const GET: RequestHandler = async ({ params, platform }) => {
 	return new Response(svg, {
 		headers: {
 			'Content-Type': 'image/svg+xml',
-			'Cache-Control': 'public, max-age=3600'
+			'Cache-Control': 'public, max-age=300, s-maxage=300'
 		}
 	});
 };
