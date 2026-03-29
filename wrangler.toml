@@ -1,0 +1,14 @@
+name = "github-ranker"
+compatibility_date = "2025-02-14"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = ".svelte-kit/cloudflare"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "github-ranker"
+database_id = "eeadd2a2-bf5b-4f72-a9b8-2e063af3b707"
+migrations_dir = "./src/lib/server/db/migrations"
+preview_database_id = "DB"
+
+# Secrets (set via `wrangler secret put`):
+# GITHUB_TOKEN (optional — increases API rate limit from 60 to 5000 req/hr)
