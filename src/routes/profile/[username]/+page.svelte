@@ -16,15 +16,25 @@
 		E: 'text-gray-400'
 	};
 
-	const categories = [
-		{ label: 'Stars', value: breakdown.stars, max: 20, color: 'bg-yellow-500' },
-		{ label: 'Forks', value: breakdown.forks, max: 10, color: 'bg-blue-500' },
-		{ label: 'Repo Quality', value: breakdown.repoQuality, max: 20, color: 'bg-emerald-500' },
-		{ label: 'Commit Activity', value: breakdown.commitActivity, max: 20, color: 'bg-purple-500' },
-		{ label: 'Pull Requests', value: breakdown.pullRequests, max: 15, color: 'bg-pink-500' },
-		{ label: 'Community', value: breakdown.communityImpact, max: 5, color: 'bg-orange-500' },
-		{ label: 'Code Diversity', value: breakdown.codeDiversity, max: 10, color: 'bg-cyan-500' }
-	];
+	const isOrg = !!profile.is_org;
+
+	const categories = isOrg
+		? [
+				{ label: 'Stars', value: breakdown.stars, max: 30, color: 'bg-yellow-500' },
+				{ label: 'Forks', value: breakdown.forks, max: 20, color: 'bg-blue-500' },
+				{ label: 'Repo Quality', value: breakdown.repoQuality, max: 30, color: 'bg-emerald-500' },
+				{ label: 'Community', value: breakdown.communityImpact, max: 10, color: 'bg-orange-500' },
+				{ label: 'Code Diversity', value: breakdown.codeDiversity, max: 10, color: 'bg-cyan-500' }
+			]
+		: [
+				{ label: 'Stars', value: breakdown.stars, max: 20, color: 'bg-yellow-500' },
+				{ label: 'Forks', value: breakdown.forks, max: 10, color: 'bg-blue-500' },
+				{ label: 'Repo Quality', value: breakdown.repoQuality, max: 20, color: 'bg-emerald-500' },
+				{ label: 'Commit Activity', value: breakdown.commitActivity, max: 20, color: 'bg-purple-500' },
+				{ label: 'Pull Requests', value: breakdown.pullRequests, max: 15, color: 'bg-pink-500' },
+				{ label: 'Community', value: breakdown.communityImpact, max: 5, color: 'bg-orange-500' },
+				{ label: 'Code Diversity', value: breakdown.codeDiversity, max: 10, color: 'bg-cyan-500' }
+			];
 
 	const badgeMarkdown = `[![GitHub Rank](${badgeUrl})](${origin}/profile/${profile.username})`;
 
