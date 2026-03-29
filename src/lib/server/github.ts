@@ -8,6 +8,7 @@ interface GitHubUser {
 	public_repos: number;
 	followers: number;
 	following: number;
+	type: string; // "User" or "Organization"
 }
 
 interface GitHubRepo {
@@ -58,6 +59,7 @@ export interface GitHubProfile {
 	recentCommits: number;
 	pullRequests: { total: number; merged: number };
 	repoQualityInfo: RepoQualityInfo[];
+	isOrg: boolean;
 }
 
 async function githubFetch<T>(path: string, token?: string): Promise<T> {
@@ -83,24 +85,28 @@ export async function fetchGitHubProfile(username: string, token?: string): Prom
 		token
 	);
 
-	// Count recent commits across top 5 most recently pushed repos
-	let recentCommits = 0;
-	const topRepos = repos.filter((r) => !r.fork).slice(0, 5);
-	const sixMonthsAgo = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
+	const isOrg = user.type === 'Organization';
 
-	const commitPromises = topRepos.map(async (repo) => {
-		try {
-			const commits = await githubFetch<GitHubCommit[]>(
-				`/repos/${repo.full_name}/commits?author=${username}&since=${sixMonthsAgo}&per_page=100`,
-				token
-			);
-			return commits.length;
-		} catch {
-			return 0;
-		}
-	});
-	const commitCounts = await Promise.all(commitPromises);
-	recentCommits = commitCounts.reduce((sum, c) => sum + c, 0);
+	// Count recent commits across top 5 most recently pushed repos (skip for orgs)
+	let recentCommits = 0;
+	if (!isOrg) {
+		const topRepos = repos.filter((r) => !r.fork).slice(0, 5);
+		const sixMonthsAgo = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
+
+		const commitPromises = topRepos.map(async (repo) => {
+			try {
+				const commits = await githubFetch<GitHubCommit[]>(
+					`/repos/${repo.full_name}/commits?author=${username}&since=${sixMonthsAgo}&per_page=100`,
+					token
+				);
+				return commits.length;
+			} catch {
+				return 0;
+			}
+		});
+		const commitCounts = await Promise.all(commitPromises);
+		recentCommits = commitCounts.reduce((sum, c) => sum + c, 0);
+	}
 
 	// Check README existence for top 30 non-fork repos
 	const reposToCheck = repos.filter((r) => !r.fork).slice(0, 30);
@@ -123,23 +129,25 @@ export async function fetchGitHubProfile(username: string, token?: string): Prom
 	});
 	const repoQualityInfo = await Promise.all(qualityPromises);
 
-	// Fetch pull requests (search API)
+	// Fetch pull requests (skip for orgs)
 	let prTotal = 0;
 	let prMerged = 0;
-	try {
-		const prSearch = await githubFetch<{ total_count: number }>(
-			`/search/issues?q=author:${username}+type:pr&per_page=1`,
-			token
-		);
-		prTotal = prSearch.total_count;
+	if (!isOrg) {
+		try {
+			const prSearch = await githubFetch<{ total_count: number }>(
+				`/search/issues?q=author:${username}+type:pr&per_page=1`,
+				token
+			);
+			prTotal = prSearch.total_count;
 
-		const mergedSearch = await githubFetch<{ total_count: number }>(
-			`/search/issues?q=author:${username}+type:pr+is:merged&per_page=1`,
-			token
-		);
-		prMerged = mergedSearch.total_count;
-	} catch {
-		// Search API may fail for unauthenticated requests
+			const mergedSearch = await githubFetch<{ total_count: number }>(
+				`/search/issues?q=author:${username}+type:pr+is:merged&per_page=1`,
+				token
+			);
+			prMerged = mergedSearch.total_count;
+		} catch {
+			// Search API may fail for unauthenticated requests
+		}
 	}
 
 	return {
@@ -147,6 +155,7 @@ export async function fetchGitHubProfile(username: string, token?: string): Prom
 		repos: repos.filter((r) => !r.fork),
 		recentCommits,
 		pullRequests: { total: prTotal, merged: prMerged },
-		repoQualityInfo
+		repoQualityInfo,
+		isOrg
 	};
 }

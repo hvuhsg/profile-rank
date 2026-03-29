@@ -15,38 +15,54 @@ export interface ScoreBreakdown {
 /**
  * Scores a GitHub profile on a 0-100 scale across multiple dimensions.
  *
- * Categories (max points):
- * - Stars (20): Popularity of repos
- * - Forks (10): How much others build on your work
- * - Repo Quality (20): Repos with >2000 lines of code and a README
- * - Commit Activity (20): Recent commit frequency
- * - Pull Requests (15): PR count and merge rate
- * - Community Impact (5): Followers
- * - Code Diversity (10): Language variety
+ * User categories (max points):
+ * - Stars (20), Forks (10), Repo Quality (20), Commit Activity (20),
+ *   Pull Requests (15), Community Impact (5), Code Diversity (10)
+ *
+ * Org categories (commits & PRs not applicable — points redistributed):
+ * - Stars (30), Forks (20), Repo Quality (30), Community Impact (10),
+ *   Code Diversity (10)
  */
 export function calculateScore(profile: GitHubProfile): ScoreBreakdown {
-	const { repos, recentCommits, pullRequests, user } = profile;
+	const { repos, recentCommits, pullRequests, user, isOrg } = profile;
 
-	// Stars (0-20)
-	const totalStars = repos.reduce((sum, r) => sum + r.stargazers_count, 0);
-	const stars = Math.min(20, Math.round((Math.log2(totalStars + 1) / Math.log2(1001)) * 20));
-
-	// Forks (0-10)
-	const totalForks = repos.reduce((sum, r) => sum + r.forks_count, 0);
-	const forks = Math.min(10, Math.round((Math.log2(totalForks + 1) / Math.log2(501)) * 10));
-
-	// Repo Quality (0-20) — repos with >2000 lines of code + a README
-	// GitHub repo size is in KB. ~50 bytes/line → 2000 lines ≈ 100KB
 	const MIN_SIZE_KB = 100;
 	const qualityRepos = profile.repoQualityInfo.filter(
 		(r) => r.sizeKB >= MIN_SIZE_KB && r.hasReadme
 	).length;
-	const repoQuality = Math.min(20, Math.round((Math.log2(qualityRepos + 1) / Math.log2(21)) * 20));
+	const languages = new Set(repos.map((r) => r.language).filter(Boolean));
+	const totalStars = repos.reduce((sum, r) => sum + r.stargazers_count, 0);
+	const totalForks = repos.reduce((sum, r) => sum + r.forks_count, 0);
 
-	// Commit Activity (0-20) — recent commits in last 6 months
+	if (isOrg) {
+		// Org scoring: no commits or PRs, redistribute to other categories
+		const stars = Math.min(30, Math.round((Math.log2(totalStars + 1) / Math.log2(1001)) * 30));
+		const forks = Math.min(20, Math.round((Math.log2(totalForks + 1) / Math.log2(501)) * 20));
+		const repoQuality = Math.min(30, Math.round((Math.log2(qualityRepos + 1) / Math.log2(21)) * 30));
+		const communityImpact = Math.min(10, Math.round((Math.log2(user.followers + 1) / Math.log2(1001)) * 10));
+		const codeDiversity = Math.min(10, Math.round((languages.size / 8) * 10));
+
+		const total = stars + forks + repoQuality + communityImpact + codeDiversity;
+
+		return {
+			stars,
+			forks,
+			repoQuality,
+			commitActivity: 0,
+			pullRequests: 0,
+			communityImpact,
+			codeDiversity,
+			total,
+			rank: getRank(total)
+		};
+	}
+
+	// User scoring
+	const stars = Math.min(20, Math.round((Math.log2(totalStars + 1) / Math.log2(1001)) * 20));
+	const forks = Math.min(10, Math.round((Math.log2(totalForks + 1) / Math.log2(501)) * 10));
+	const repoQuality = Math.min(20, Math.round((Math.log2(qualityRepos + 1) / Math.log2(21)) * 20));
 	const commitActivity = Math.min(20, Math.round((Math.log2(recentCommits + 1) / Math.log2(301)) * 20));
 
-	// Pull Requests (0-15)
 	let prScore = 0;
 	if (pullRequests.total > 0) {
 		const prCountScore = Math.min(8, Math.round((Math.log2(pullRequests.total + 1) / Math.log2(201)) * 8));
@@ -56,13 +72,8 @@ export function calculateScore(profile: GitHubProfile): ScoreBreakdown {
 	}
 	const pullRequestsScore = Math.min(15, prScore);
 
-	// Community Impact (0-5)
 	const communityImpact = Math.min(5, Math.round((Math.log2(user.followers + 1) / Math.log2(1001)) * 5));
-
-	// Code Diversity (0-10) — unique languages
-	const languages = new Set(repos.map((r) => r.language).filter(Boolean));
-	const codeDiv = Math.min(10, Math.round((languages.size / 8) * 10));
-	const codeDiversity = Math.min(10, codeDiv);
+	const codeDiversity = Math.min(10, Math.round((languages.size / 8) * 10));
 
 	const total = stars + forks + repoQuality + commitActivity + pullRequestsScore + communityImpact + codeDiversity;
 
