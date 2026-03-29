@@ -46,11 +46,18 @@ interface GitHubPullRequest {
 	created_at: string;
 }
 
+export interface RepoQualityInfo {
+	name: string;
+	sizeKB: number;
+	hasReadme: boolean;
+}
+
 export interface GitHubProfile {
 	user: GitHubUser;
 	repos: GitHubRepo[];
 	recentCommits: number;
 	pullRequests: { total: number; merged: number };
+	repoQualityInfo: RepoQualityInfo[];
 }
 
 async function githubFetch<T>(path: string, token?: string): Promise<T> {
@@ -95,6 +102,27 @@ export async function fetchGitHubProfile(username: string, token?: string): Prom
 	const commitCounts = await Promise.all(commitPromises);
 	recentCommits = commitCounts.reduce((sum, c) => sum + c, 0);
 
+	// Check README existence for top 30 non-fork repos
+	const reposToCheck = repos.filter((r) => !r.fork).slice(0, 30);
+	const qualityPromises = reposToCheck.map(async (repo): Promise<RepoQualityInfo> => {
+		let hasReadme = false;
+		try {
+			const res = await fetch(`${GITHUB_API}/repos/${repo.full_name}/readme`, {
+				method: 'HEAD',
+				headers: {
+					Accept: 'application/vnd.github.v3+json',
+					'User-Agent': 'github-ranker',
+					...(token ? { Authorization: `Bearer ${token}` } : {})
+				}
+			});
+			hasReadme = res.ok;
+		} catch {
+			// ignore
+		}
+		return { name: repo.name, sizeKB: repo.size, hasReadme };
+	});
+	const repoQualityInfo = await Promise.all(qualityPromises);
+
 	// Fetch pull requests (search API)
 	let prTotal = 0;
 	let prMerged = 0;
@@ -118,6 +146,7 @@ export async function fetchGitHubProfile(username: string, token?: string): Prom
 		user,
 		repos: repos.filter((r) => !r.fork),
 		recentCommits,
-		pullRequests: { total: prTotal, merged: prMerged }
+		pullRequests: { total: prTotal, merged: prMerged },
+		repoQualityInfo
 	};
 }
