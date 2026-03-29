@@ -6,6 +6,10 @@ export const load: PageServerLoad = async ({ platform }) => {
 	const db = platform?.env?.DB;
 	if (!db) throw error(500, 'Database not available');
 
-	const profiles = await getTopProfiles(db, 50);
-	return { profiles };
+	const [users, orgs] = await Promise.all([
+		getTopProfiles(db, 50, false),
+		getTopProfiles(db, 50, true)
+	]);
+
+	return { users, orgs };
 };
