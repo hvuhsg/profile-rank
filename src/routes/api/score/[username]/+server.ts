@@ -2,17 +2,10 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { fetchGitHubProfile } from '$lib/server/github';
 import { calculateScore } from '$lib/server/scoring';
-import { saveProfile, getProfile } from '$lib/server/db';
+import { saveProfile, getProfile, getFreshProfile } from '$lib/server/db';
 
-// GET — return cached score if available
-export const GET: RequestHandler = async ({ params, platform }) => {
-	const db = platform?.env?.DB;
-	if (!db) throw error(500, 'Database not available');
-
-	const profile = await getProfile(db, params.username);
-	if (!profile) throw error(404, 'Profile not found. POST to analyze first.');
-
-	return json({
+function profileToJson(profile: { username: string; name: string | null; avatar_url: string | null; bio: string | null; public_repos: number; followers: number; following: number; score: number; rank: string; breakdown: string; analyzed_at: string }, cached: boolean) {
+	return {
 		username: profile.username,
 		name: profile.name,
 		avatar_url: profile.avatar_url,
@@ -23,14 +16,32 @@ export const GET: RequestHandler = async ({ params, platform }) => {
 		score: profile.score,
 		rank: profile.rank,
 		breakdown: JSON.parse(profile.breakdown),
-		analyzed_at: profile.analyzed_at
-	});
+		analyzed_at: profile.analyzed_at,
+		cached
+	};
+}
+
+// GET — return cached score if available
+export const GET: RequestHandler = async ({ params, platform }) => {
+	const db = platform?.env?.DB;
+	if (!db) throw error(500, 'Database not available');
+
+	const profile = await getProfile(db, params.username);
+	if (!profile) throw error(404, 'Profile not found. POST to analyze first.');
+
+	return json(profileToJson(profile, true));
 };
 
-// POST — fetch from GitHub, score, and save
+// POST — return cached result if <30 days old, otherwise re-analyze
 export const POST: RequestHandler = async ({ params, platform }) => {
 	const db = platform?.env?.DB;
 	if (!db) throw error(500, 'Database not available');
+
+	// Return cached result if analyzed within the last 30 days
+	const cached = await getFreshProfile(db, params.username);
+	if (cached) {
+		return json(profileToJson(cached, true));
+	}
 
 	const token = platform?.env?.GITHUB_TOKEN;
 
@@ -45,17 +56,5 @@ export const POST: RequestHandler = async ({ params, platform }) => {
 	const breakdown = calculateScore(githubProfile);
 	const saved = await saveProfile(db, params.username, githubProfile.user, breakdown);
 
-	return json({
-		username: saved.username,
-		name: saved.name,
-		avatar_url: saved.avatar_url,
-		bio: saved.bio,
-		public_repos: saved.public_repos,
-		followers: saved.followers,
-		following: saved.following,
-		score: saved.score,
-		rank: saved.rank,
-		breakdown: JSON.parse(saved.breakdown),
-		analyzed_at: saved.analyzed_at
-	});
+	return json(profileToJson(saved, false));
 };

@@ -91,6 +91,18 @@ export async function getProfile(db: D1Database, username: string): Promise<Stor
 		.first<StoredProfile>() ?? null;
 }
 
+const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+export async function getFreshProfile(db: D1Database, username: string): Promise<StoredProfile | null> {
+	const profile = await getProfile(db, username);
+	if (!profile) return null;
+
+	const analyzedAt = new Date(profile.analyzed_at + 'Z').getTime();
+	if (Date.now() - analyzedAt > CACHE_MAX_AGE_MS) return null;
+
+	return profile;
+}
+
 export async function getTopProfiles(db: D1Database, limit = 20): Promise<StoredProfile[]> {
 	const result = await db
 		.prepare('SELECT * FROM profiles ORDER BY score DESC LIMIT ?')
