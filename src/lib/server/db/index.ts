@@ -21,13 +21,15 @@ export interface StoredProfile {
 	rank: string;
 	breakdown: string;
 	analyzed_at: string;
+	is_org: number;
 }
 
 export async function saveProfile(
 	db: D1Database,
 	username: string,
 	user: { avatar_url: string; name: string | null; bio: string | null; public_repos: number; followers: number; following: number },
-	breakdown: ScoreBreakdown
+	breakdown: ScoreBreakdown,
+	isOrg: boolean
 ): Promise<StoredProfile> {
 	const existing = await db
 		.prepare('SELECT id FROM profiles WHERE username = ?')
@@ -35,11 +37,12 @@ export async function saveProfile(
 		.first<{ id: string }>();
 
 	const breakdownJson = JSON.stringify(breakdown);
+	const isOrgInt = isOrg ? 1 : 0;
 
 	if (existing) {
 		await db
 			.prepare(
-				`UPDATE profiles SET avatar_url = ?, name = ?, bio = ?, public_repos = ?, followers = ?, following = ?, score = ?, rank = ?, breakdown = ?, analyzed_at = CURRENT_TIMESTAMP WHERE id = ?`
+				`UPDATE profiles SET avatar_url = ?, name = ?, bio = ?, public_repos = ?, followers = ?, following = ?, score = ?, rank = ?, breakdown = ?, is_org = ?, analyzed_at = CURRENT_TIMESTAMP WHERE id = ?`
 			)
 			.bind(
 				user.avatar_url,
@@ -51,6 +54,7 @@ export async function saveProfile(
 				breakdown.total,
 				breakdown.rank,
 				breakdownJson,
+				isOrgInt,
 				existing.id
 			)
 			.run();
@@ -64,7 +68,7 @@ export async function saveProfile(
 	const id = generateId();
 	await db
 		.prepare(
-			`INSERT INTO profiles (id, username, avatar_url, name, bio, public_repos, followers, following, score, rank, breakdown) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+			`INSERT INTO profiles (id, username, avatar_url, name, bio, public_repos, followers, following, score, rank, breakdown, is_org) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		)
 		.bind(
 			id,
@@ -77,7 +81,8 @@ export async function saveProfile(
 			user.following,
 			breakdown.total,
 			breakdown.rank,
-			breakdownJson
+			breakdownJson,
+			isOrgInt
 		)
 		.run();
 
@@ -103,10 +108,10 @@ export async function getFreshProfile(db: D1Database, username: string): Promise
 	return profile;
 }
 
-export async function getTopProfiles(db: D1Database, limit = 20): Promise<StoredProfile[]> {
+export async function getTopProfiles(db: D1Database, limit = 20, isOrg = false): Promise<StoredProfile[]> {
 	const result = await db
-		.prepare('SELECT * FROM profiles ORDER BY score DESC LIMIT ?')
-		.bind(limit)
+		.prepare('SELECT * FROM profiles WHERE is_org = ? ORDER BY score DESC LIMIT ?')
+		.bind(isOrg ? 1 : 0, limit)
 		.all<StoredProfile>();
 	return result.results;
 }

@@ -54,7 +54,7 @@ export const POST: RequestHandler = async ({ params, platform }) => {
 	}
 
 	const breakdown = calculateScore(githubProfile);
-	const saved = await saveProfile(db, params.username, githubProfile.user, breakdown);
+	const saved = await saveProfile(db, params.username, githubProfile.user, breakdown, githubProfile.isOrg);
 
 	return json(profileToJson(saved, false));
 };
