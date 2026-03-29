@@ -18,7 +18,7 @@ export interface ScoreBreakdown {
  * Categories (max points):
  * - Stars (20): Popularity of repos
  * - Forks (10): How much others build on your work
- * - Repo Quality (20): Descriptions, licenses, topics, size
+ * - Repo Quality (20): Repos with >2000 lines of code and a README
  * - Commit Activity (20): Recent commit frequency
  * - Pull Requests (15): PR count and merge rate
  * - Community Impact (5): Followers
@@ -35,21 +35,13 @@ export function calculateScore(profile: GitHubProfile): ScoreBreakdown {
 	const totalForks = repos.reduce((sum, r) => sum + r.forks_count, 0);
 	const forks = Math.min(10, Math.round((Math.log2(totalForks + 1) / Math.log2(501)) * 10));
 
-	// Repo Quality (0-20) — descriptions, licenses, topics
-	let qualityPoints = 0;
-	const reposToScore = repos.slice(0, 30);
-	if (reposToScore.length > 0) {
-		const withDescription = reposToScore.filter((r) => r.description && r.description.length > 10).length;
-		const withLicense = reposToScore.filter((r) => r.license).length;
-		const withTopics = reposToScore.filter((r) => r.topics && r.topics.length > 0).length;
-
-		const descRatio = withDescription / reposToScore.length;
-		const licenseRatio = withLicense / reposToScore.length;
-		const topicsRatio = withTopics / reposToScore.length;
-
-		qualityPoints = Math.round((descRatio * 8 + licenseRatio * 6 + topicsRatio * 6));
-	}
-	const repoQuality = Math.min(20, qualityPoints);
+	// Repo Quality (0-20) — repos with >2000 lines of code + a README
+	// GitHub repo size is in KB. ~50 bytes/line → 2000 lines ≈ 100KB
+	const MIN_SIZE_KB = 100;
+	const qualityRepos = profile.repoQualityInfo.filter(
+		(r) => r.sizeKB >= MIN_SIZE_KB && r.hasReadme
+	).length;
+	const repoQuality = Math.min(20, Math.round((Math.log2(qualityRepos + 1) / Math.log2(21)) * 20));
 
 	// Commit Activity (0-20) — recent commits in last 6 months
 	const commitActivity = Math.min(20, Math.round((Math.log2(recentCommits + 1) / Math.log2(301)) * 20));
