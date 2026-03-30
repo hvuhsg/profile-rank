@@ -57,7 +57,7 @@
 		{/if}
 		<div class="flex-1">
 			<h1 class="text-3xl font-bold text-white">{profile.name || profile.username}</h1>
-			<p class="text-gray-400">@{profile.username}</p>
+			<a href="https://github.com/{profile.username}" target="_blank" rel="noopener noreferrer" class="text-gray-400 hover:text-emerald-400 transition-colors">@{profile.username}</a>
 			{#if profile.bio}
 				<p class="mt-1 text-sm text-gray-500">{profile.bio}</p>
 			{/if}
