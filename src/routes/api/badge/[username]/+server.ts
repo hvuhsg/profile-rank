@@ -1,6 +1,8 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getProfile } from '$lib/server/db';
+import { getProfile, getFreshProfile, saveProfile } from '$lib/server/db';
+import { fetchGitHubProfile } from '$lib/server/github';
+import { calculateScore } from '$lib/server/scoring';
 
 const RANK_COLORS: Record<string, string> = {
 	S: '#FFD700',
@@ -76,8 +78,27 @@ export const GET: RequestHandler = async ({ params, platform }) => {
 	const db = platform?.env?.DB;
 	if (!db) throw error(500, 'Database not available');
 
-	const profile = await getProfile(db, params.username);
+	const token = platform?.env?.GITHUB_TOKEN;
+
+	// Return cached profile immediately, refresh in background if stale
+	const fresh = await getFreshProfile(db, params.username);
+	const profile = fresh ?? await getProfile(db, params.username);
 	if (!profile) throw error(404, 'Profile not analyzed yet');
+
+	// If stale, kick off re-analysis in the background via waitUntil
+	if (!fresh && platform?.context) {
+		platform.context.waitUntil(
+			(async () => {
+				try {
+					const githubProfile = await fetchGitHubProfile(params.username, token);
+					const breakdown = calculateScore(githubProfile);
+					await saveProfile(db, params.username, githubProfile.user, breakdown);
+				} catch {
+					// Silently fail — next fetch will retry
+				}
+			})()
+		);
+	}
 
 	const svg = generateBadgeSvg(profile);
 
